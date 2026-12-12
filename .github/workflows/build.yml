@@ -1,64 +1,46 @@
-name: Build installers
+name: build
 
 on:
   push:
     branches: [main]
     tags: ["v*"]
+  pull_request:
   workflow_dispatch:
 
-permissions:
-  contents: write
-
 jobs:
-  windows:
-    runs-on: windows-latest
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: windows-latest
+            artifact: powerwatch-windows
+            binary: powerwatch.exe
+          - os: ubuntu-latest
+            artifact: powerwatch-linux
+            binary: powerwatch
+          - os: macos-latest
+            artifact: powerwatch-macos
+            binary: powerwatch
+    runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
-        with: { python-version: "3.12" }
-      - name: Install Inno Setup
-        run: choco install innosetup -y --no-progress
-      - name: Build installer
-        shell: cmd
-        run: packaging\windows\build.bat
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+
+      - name: Linux system libraries
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libgtk-3-dev libayatana-appindicator3-dev libxkbcommon-dev libxcb-render0-dev libxcb-shape0-dev libxcb-xfixes0-dev
+
+      - name: Test
+        run: cargo test --release
+
+      - name: Build
+        run: cargo build --release
+
       - uses: actions/upload-artifact@v4
         with:
-          name: PowerWatch-Windows
-          path: dist/PowerWatch-Setup.exe
-
-  macos:
-    runs-on: macos-latest
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
-        with: { python-version: "3.12" }
-      - run: ./packaging/macos/build_dmg.sh
-      - uses: actions/upload-artifact@v4
-        with:
-          name: PowerWatch-macOS
-          path: dist/PowerWatch.dmg
-
-  linux:
-    runs-on: ubuntu-22.04
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
-        with: { python-version: "3.12" }
-      - name: System libraries for Qt
-        run: sudo apt-get update && sudo apt-get install -y libegl1 libxkbcommon-x11-0 libxcb-cursor0 libfuse2
-      - run: ./packaging/linux/build_appimage.sh
-      - uses: actions/upload-artifact@v4
-        with:
-          name: PowerWatch-Linux
-          path: dist/PowerWatch-x86_64.AppImage
-
-  release:
-    if: startsWith(github.ref, 'refs/tags/v')
-    needs: [windows, macos, linux]
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/download-artifact@v4
-        with: { path: artifacts, merge-multiple: true }
-      - uses: softprops/action-gh-release@v2
-        with:
-          files: artifacts/*
+          name: ${{ matrix.artifact }}
+          path: target/release/${{ matrix.binary }}

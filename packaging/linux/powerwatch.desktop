@@ -1,8 +1,0 @@
-[Desktop Entry]
-Type=Application
-Name=PowerWatch
-Comment=Live battery draw and per-app power estimates
-Exec=PowerWatch
-Icon=powerwatch
-Categories=Utility;System;
-Terminal=false
